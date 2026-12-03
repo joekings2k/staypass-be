@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joekings2k/staypass-be/internal/auth"
 	"github.com/joekings2k/staypass-be/internal/estate"
+	"github.com/joekings2k/staypass-be/internal/members"
 	"github.com/joekings2k/staypass-be/internal/membership"
 	"github.com/joekings2k/staypass-be/internal/onboarding"
 	"github.com/joekings2k/staypass-be/internal/platform/config"
@@ -21,6 +22,7 @@ import (
 	dbgen "github.com/joekings2k/staypass-be/internal/platform/db/gen"
 	"github.com/joekings2k/staypass-be/internal/platform/hash"
 	"github.com/joekings2k/staypass-be/internal/platform/logger"
+	"github.com/joekings2k/staypass-be/internal/platform/notify"
 	"github.com/joekings2k/staypass-be/internal/platform/token"
 	"github.com/joekings2k/staypass-be/internal/server"
 	"github.com/joekings2k/staypass-be/internal/user"
@@ -67,10 +69,15 @@ func main() {
 	estateRepository := estate.NewPgEstateRepository(q)
 	estateHandler := estate.NewHandler(estateRepository)
 
+	// TODO: swap LogSender for a real WhatsApp sender before production.
+	membersService := members.NewService(tx, notify.NewLogSender(), cfg.ClaimTokenTTL, cfg.ClaimLinkBaseURL)
+	membersHandler := members.NewHandler(membersService)
+
 	appServer := server.New(cfg, server.Handlers{
 		Onboarding: onboardingHandler,
 		Auth:       authHandler,
 		Estate:     estateHandler,
+		Members:    membersHandler,
 	}, handleHealth(pool), server.Deps{
 		Maker:       tokenMaker,
 		Memberships: membershipRepository,

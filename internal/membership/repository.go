@@ -2,9 +2,11 @@ package membership
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	estateType "github.com/joekings2k/staypass-be/internal/estate"
 	dbgen "github.com/joekings2k/staypass-be/internal/platform/db/gen"
@@ -68,6 +70,10 @@ func NewMembershipRepository(db *dbgen.Queries) MembershipRepository {
 func (r *pgMembershipRepository) CreateMembership(ctx context.Context, args CreateMembershipParams) (*Membership, error) {
 	membership, err := r.db.CreateMembership(ctx, toDBCreateMembershipParmas(args))
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrMembershipExists
+		}
 		return nil, err
 	}
 

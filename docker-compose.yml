@@ -1,3 +1,5 @@
+name: staypass-dev 
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -13,9 +15,12 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB} -h ${POSTGRES_HOST:-localhost} -p ${POSTGRES_PORT:-5432}"]
       interval: 5s
       timeout: 5s
-      retries: 5
-
-  
+      retries: 5  
 
 volumes:
   staypass_data:
+    name: backend_data 
+
+networks:
+  default:
+    name: staypass-network

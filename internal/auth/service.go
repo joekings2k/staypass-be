@@ -12,6 +12,7 @@ import (
 	membershipType "github.com/joekings2k/staypass-be/internal/membership"
 	"github.com/joekings2k/staypass-be/internal/platform/config"
 	"github.com/joekings2k/staypass-be/internal/platform/database"
+	dbgen "github.com/joekings2k/staypass-be/internal/platform/db/gen"
 	"github.com/joekings2k/staypass-be/internal/platform/hash"
 	"github.com/joekings2k/staypass-be/internal/platform/logger"
 	"github.com/joekings2k/staypass-be/internal/platform/token"
@@ -273,9 +274,48 @@ func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 	return nil
 }
 
-func (s *AuthService) Claim(ctx context.Context, tokenHash string, password string) error {
-	return nil
+type ClaimParams struct {
+	Token    string // raw token from the link, never the hash
+	Password string
+}
 
+func (s *AuthService) Claim(ctx context.Context, params ClaimParams) error {
+	log := logger.LoggerFrom(ctx).With("op", "auth.Claim")
+
+	// bcrypt is slow; do it before opening the transaction so we don't hold
+	// a DB connection while hashing.
+	passwordHash, err := s.hasher.Hash(params.Password)
+	if err != nil {
+		return err
+	}
+	tokenHash := hash.HashToken(params.Token)
+
+	var userID uuid.UUID
+	err = s.Tx.Run(ctx, func(q *dbgen.Queries) error {
+		authRepo := NewPgAuthRepository(q)
+		userRepo := userType.NewPgUserRepository(q)
+
+		claim, err := authRepo.ConsumeAccountClaimToken(ctx, tokenHash)
+		if err != nil {
+			return err
+		}
+		userID = claim.UserID
+
+		if _, err := userRepo.SetPasswordHash(ctx, claim.UserID, passwordHash); err != nil {
+			return err
+		}
+
+		return authRepo.RevokeAllSessionsForUser(ctx, claim.UserID)
+	})
+	if err != nil {
+		if !errors.Is(err, ErrInvalidClaimToken) {
+			log.Error("claim failed, transaction rolled back", "error", err)
+		}
+		return err
+	}
+
+	log.Info("account claimed", "user_id", userID)
+	return nil
 }
 func isEmail(identifier string) bool {
 	return strings.Contains(identifier, "@")

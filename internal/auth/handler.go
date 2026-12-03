@@ -190,10 +190,30 @@ func clientIP(r *http.Request) *netip.Addr {
 	return &ip
 }
 
-// RegisterRoutes mounts the public auth endpoints. The server mounts them under
-// CookiePath so the refresh cookie is sent to all three.
+type claimRequest struct {
+	Token    string `json:"token" validate:"required"`
+	Password string `json:"password" validate:"required,min=8,max=50"`
+}
+
+func (h Handler) Claim(w http.ResponseWriter, r *http.Request) {
+	var req claimRequest
+	if err := web.DecodeAndValidate(w, r, &req); err != nil {
+		web.RespondWithError(w, r, err)
+		return
+	}
+	if err := h.service.Claim(r.Context(), ClaimParams{
+		Token:    req.Token,
+		Password: req.Password,
+	}); err != nil {
+		web.RespondWithError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Post("/login", h.Login)
 	r.Post("/refresh", h.Refresh)
 	r.Post("/logout", h.Logout)
+	r.Post("/claim", h.Claim)
 }

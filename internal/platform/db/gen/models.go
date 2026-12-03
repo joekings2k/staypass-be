@@ -100,6 +100,49 @@ func (ns NullMembershipStatus) Value() (driver.Value, error) {
 	return string(ns.MembershipStatus), nil
 }
 
+type UnitStatus string
+
+const (
+	UnitStatusVacant      UnitStatus = "vacant"
+	UnitStatusOccupied    UnitStatus = "occupied"
+	UnitStatusUnavailable UnitStatus = "unavailable"
+)
+
+func (e *UnitStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = UnitStatus(s)
+	case string:
+		*e = UnitStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for UnitStatus: %T", src)
+	}
+	return nil
+}
+
+type NullUnitStatus struct {
+	UnitStatus UnitStatus `json:"unit_status"`
+	Valid      bool       `json:"valid"` // Valid is true if UnitStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullUnitStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.UnitStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.UnitStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullUnitStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.UnitStatus), nil
+}
+
 type AccountClaimToken struct {
 	ID        pgtype.UUID        `json:"id"`
 	UserID    pgtype.UUID        `json:"user_id"`
@@ -142,6 +185,29 @@ type Session struct {
 	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
 	RevokedAt        pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+type Unit struct {
+	ID        pgtype.UUID        `json:"id"`
+	EstateID  pgtype.UUID        `json:"estate_id"`
+	Label     string             `json:"label"`
+	Block     *string            `json:"block"`
+	UnitType  *string            `json:"unit_type"`
+	Bedrooms  *int16             `json:"bedrooms"`
+	Status    UnitStatus         `json:"status"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+type UnitOwner struct {
+	ID        pgtype.UUID        `json:"id"`
+	EstateID  pgtype.UUID        `json:"estate_id"`
+	UnitID    pgtype.UUID        `json:"unit_id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	IsPrimary bool               `json:"is_primary"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	EndedAt   pgtype.Timestamptz `json:"ended_at"`
 }
 
 type User struct {

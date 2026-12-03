@@ -35,6 +35,7 @@ type UserRepository interface {
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	CreateUser(ctx context.Context, params CreateUserParams) (*User, error)
 	GetUserByPhone(ctx context.Context, phone string) (*User, error)
+	SetPasswordHash(ctx context.Context, id uuid.UUID, passwordHash string) (*User, error)
 }
 
 type pgUserRepository struct {
@@ -109,6 +110,20 @@ func (r *pgUserRepository) CreateUser(ctx context.Context, params CreateUserPara
 
 func (r *pgUserRepository) GetUserByPhone(ctx context.Context, phone string) (*User, error) {
 	dbUser, err := r.db.GetUserByPhone(ctx, phone)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+	return ToDomainUser(dbUser), nil
+}
+
+func (r *pgUserRepository) SetPasswordHash(ctx context.Context, id uuid.UUID, passwordHash string) (*User, error) {
+	dbUser, err := r.db.SetUserPasswordHash(ctx, dbgen.SetUserPasswordHashParams{
+		ID:           toGetUserParams(id),
+		PasswordHash: &passwordHash,
+	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUserNotFound

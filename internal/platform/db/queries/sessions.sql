@@ -85,3 +85,9 @@ WHERE token_hash = $1
 AND used_at IS NULL
 AND expires_at > now()
 RETURNING *;
+
+
+-- name: DeleteExpiredClaimTokens :exec
+-- Cleanup for a cron job, like DeleteExpiredSessions.
+DELETE FROM account_claim_tokens
+WHERE expires_at < now() OR used_at IS NOT NULL;

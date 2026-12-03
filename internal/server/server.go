@@ -10,6 +10,8 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/joekings2k/staypass-be/internal/auth"
 	"github.com/joekings2k/staypass-be/internal/estate"
+	"github.com/joekings2k/staypass-be/internal/members"
+	"github.com/joekings2k/staypass-be/internal/membership"
 	"github.com/joekings2k/staypass-be/internal/onboarding"
 	"github.com/joekings2k/staypass-be/internal/platform/config"
 	"github.com/joekings2k/staypass-be/internal/platform/logger"
@@ -20,6 +22,7 @@ type Handlers struct {
 	Onboarding *onboarding.Handler
 	Auth       *auth.Handler
 	Estate     *estate.Handler
+	Members    *members.Handler
 }
 
 type Deps struct {
@@ -72,6 +75,11 @@ func (s *Server) Router() http.Handler {
 			r.Route("/estates/{estate_id}", func(r chi.Router) {
 				r.Use(RequireEstate(s.deps.Memberships, s.deps.Estates))
 				s.handlers.Estate.RegisterRoutes(r)
+
+				r.Group(func(r chi.Router) {
+					r.Use(RequireRole(membership.MembershipRoleEstateAdmin))
+					r.Route("/members", s.handlers.Members.RegisterRoutes)
+				})
 			})
 		})
 	})

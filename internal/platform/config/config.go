@@ -22,6 +22,10 @@ type Config struct {
 	AccessTokenTTL    time.Duration `envconfig:"ACCESS_TOKEN_TTL" default:"15m"`
 	RefreshTokenTTL   time.Duration `envconfig:"REFRESH_TOKEN_TTL" default:"168h"` // 7 days
 
+	ClaimTokenTTL time.Duration `envconfig:"CLAIM_TOKEN_TTL" default:"72h"`
+
+	ClaimLinkBaseURL string `envconfig:"CLAIM_LINK_BASE_URL" default:"http://localhost:3000/claim"`
+
 	CorsAllowedOrigins []string `envconfig:"CORS_ALLOWED_ORIGINS" required:"true"`
 }
 

@@ -12,18 +12,14 @@ import (
 	dbgen "github.com/joekings2k/staypass-be/internal/platform/db/gen"
 )
 
-// Session is the DB-agnostic representation of a session used throughout the
-// auth layer. It deliberately avoids pgx/sqlc types so the rest of the package
-// (and any future non-Postgres implementation) never depends on the database.
 type Session struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
 	ExpiresAt time.Time
-	RevokedAt *time.Time // nil means the session has not been revoked
+	RevokedAt *time.Time
 	CreatedAt time.Time
 }
 
-// CreateSessionParams is the DB-agnostic input for creating a session.
 type CreateSessionParams struct {
 	UserID           uuid.UUID
 	RefreshTokenHash string
@@ -36,21 +32,25 @@ type AccountClaimToken struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
 	TokenHash string
-	UsedAt    time.Time
-	ExpiredAt time.Time
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+	CreatedAt time.Time
 }
 
-// AuthRepository is the storage boundary for the auth layer. It is defined in
-// terms of domain types only, so the service depends on this interface rather
-// than on any particular database. Swapping databases means writing a new
-// implementation; callers do not change.
+type CreateAccountClaimTokenParams struct {
+	UserID    uuid.UUID
+	TokenHash string
+	ExpiresAt time.Time
+}
+
 type AuthRepository interface {
 	CreateSession(ctx context.Context, params CreateSessionParams) (Session, error)
 	GetActiveSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
 	GetActiveSessionUserByTokenHash(ctx context.Context, tokenHash string, userID uuid.UUID) (Session, error)
 	RevokeSession(ctx context.Context, sessionID uuid.UUID) error
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
-	ConsumeAccountClaimTokne(ctx context.Context, tokenHash string) (AccountClaimToken, error)
+	CreateAccountClaimToken(ctx context.Context, params CreateAccountClaimTokenParams) (AccountClaimToken, error)
+	ConsumeAccountClaimToken(ctx context.Context, tokenHash string) (AccountClaimToken, error)
 }
 
 type pgAuthRepository struct {
@@ -101,15 +101,29 @@ func (r *pgAuthRepository) GetActiveSessionUserByTokenHash(ctx context.Context, 
 	return toDomainSession(dbSession), nil
 }
 
-func (r *pgAuthRepository) ConsumeAccountClaimTokne(ctx context.Context, tokenHash string) (AccountClaimToken, error) {
-	accountCliamTokenResult, err := r.queries.ConsumeAccountClaimToken(ctx, tokenHash)
+func (r *pgAuthRepository) CreateAccountClaimToken(ctx context.Context, params CreateAccountClaimTokenParams) (AccountClaimToken, error) {
+	dbToken, err := r.queries.CreateAccountClaimToken(ctx, dbgen.CreateAccountClaimTokenParams{
+		UserID:    pgtype.UUID{Bytes: params.UserID, Valid: true},
+		TokenHash: params.TokenHash,
+		ExpiresAt: pgtype.Timestamptz{Time: params.ExpiresAt, Valid: true},
+	})
 	if err != nil {
 		return AccountClaimToken{}, err
 	}
-	return toDomainAccountClaim(accountCliamTokenResult), nil
+	return toDomainAccountClaim(dbToken), nil
 }
 
-// --- mapping helpers: the only place pgx/sqlc types touch the auth package ---
+func (r *pgAuthRepository) ConsumeAccountClaimToken(ctx context.Context, tokenHash string) (AccountClaimToken, error) {
+	dbToken, err := r.queries.ConsumeAccountClaimToken(ctx, tokenHash)
+	if err != nil {
+
+		if errors.Is(err, pgx.ErrNoRows) {
+			return AccountClaimToken{}, ErrInvalidClaimToken
+		}
+		return AccountClaimToken{}, err
+	}
+	return toDomainAccountClaim(dbToken), nil
+}
 
 func toDBCreateSessionParams(p CreateSessionParams) dbgen.CreateSessionParams {
 	return dbgen.CreateSessionParams{
@@ -140,8 +154,12 @@ func toDomainAccountClaim(claim dbgen.AccountClaimToken) AccountClaimToken {
 		ID:        uuid.UUID(claim.ID.Bytes),
 		UserID:    uuid.UUID(claim.UserID.Bytes),
 		TokenHash: claim.TokenHash,
-		UsedAt:    claim.UsedAt.Time,
-		ExpiredAt: claim.ExpiresAt.Time,
+		ExpiresAt: claim.ExpiresAt.Time,
+		CreatedAt: claim.CreatedAt.Time,
+	}
+	if claim.UsedAt.Valid {
+		usedAt := claim.UsedAt.Time
+		accountClaimToken.UsedAt = &usedAt
 	}
 	return accountClaimToken
 }
