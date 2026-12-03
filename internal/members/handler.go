@@ -52,7 +52,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var req createMemberRequest
 	if err := web.DecodeAndValidate(w, r, &req); err != nil {
-		web.RespondWithError(w, r, err)
+		web.InvalidRequest(w, err)
 		return
 	}
 
