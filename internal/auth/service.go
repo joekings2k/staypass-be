@@ -227,19 +227,28 @@ func (s *AuthService) Refresh(ctx context.Context, params RefreshParams) (LoginR
 		return LoginResult{}, err
 	}
 
-	if err := s.repo.RevokeSession(ctx, sessionResp.ID); err != nil {
-		log.Error("failed to revoke rotated session", "error", err, "session_id", sessionResp.ID)
-		return LoginResult{}, err
-	}
+	err = s.Tx.Run(ctx, func(q *dbgen.Queries) error {
+		authRepo := NewPgAuthRepository(q)
 
-	if _, err := s.repo.CreateSession(ctx, CreateSessionParams{
-		UserID:           user.ID,
-		RefreshTokenHash: hash.HashToken(newRefreshToken),
-		UserAgent:        params.UserAgent,
-		IP:               params.IP,
-		ExpiresAt:        newRefreshPayload.ExpiresAt,
-	}); err != nil {
-		log.Error("failed to create rotated session", "error", err)
+		if _, err := authRepo.RevokeSession(ctx, sessionResp.ID); err != nil {
+			return err
+		}
+
+		_, err := authRepo.CreateSession(ctx, CreateSessionParams{
+			UserID:           user.ID,
+			RefreshTokenHash: hash.HashToken(newRefreshToken),
+			UserAgent:        params.UserAgent,
+			IP:               params.IP,
+			ExpiresAt:        newRefreshPayload.ExpiresAt,
+		})
+		return err
+	})
+	if err != nil {
+		if errors.Is(err, ErrSessionNotFound) {
+			log.Warn("refresh token already used", "session_id", sessionResp.ID)
+			return LoginResult{}, ErrInvalidCredentials
+		}
+		log.Error("failed to rotate session, transaction rolled back", "error", err, "session_id", sessionResp.ID)
 		return LoginResult{}, err
 	}
 
@@ -267,7 +276,11 @@ func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 		return err
 	}
 
-	if err := s.repo.RevokeSession(ctx, session.ID); err != nil {
+	if _, err := s.repo.RevokeSession(ctx, session.ID); err != nil {
+		// Revoked by a concurrent request between lookup and update: still idempotent.
+		if errors.Is(err, ErrSessionNotFound) {
+			return nil
+		}
 		log.Error("failed to revoke session", "error", err, "session_id", session.ID)
 		return err
 	}

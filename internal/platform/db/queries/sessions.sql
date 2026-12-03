@@ -33,12 +33,13 @@ AND revoked_at IS NULL
 AND expires_at > now();   
 
 
--- name: RevokeSession :exec
+-- name: RevokeSession :one
 -- Revoke a session by its ID.
 UPDATE sessions
 SET revoked_at = now()
 WHERE id = @id 
-AND revoked_at IS NULL;
+AND revoked_at IS NULL
+RETURNING *;
 
 -- name: RevokeAllSessionsForUser :exec
 -- Revoke all sessions for a user.  

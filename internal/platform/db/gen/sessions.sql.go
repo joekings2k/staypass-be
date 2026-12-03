@@ -103,6 +103,17 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 	return i, err
 }
 
+const deleteExpiredClaimTokens = `-- name: DeleteExpiredClaimTokens :exec
+DELETE FROM account_claim_tokens
+WHERE expires_at < now() OR used_at IS NOT NULL
+`
+
+// Cleanup for a cron job, like DeleteExpiredSessions.
+func (q *Queries) DeleteExpiredClaimTokens(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredClaimTokens)
+	return err
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
 DELETE FROM sessions
 WHERE expires_at < now()
@@ -274,15 +285,27 @@ func (q *Queries) RevokeAllSessionsForUser(ctx context.Context, userID pgtype.UU
 	return err
 }
 
-const revokeSession = `-- name: RevokeSession :exec
+const revokeSession = `-- name: RevokeSession :one
 UPDATE sessions
 SET revoked_at = now()
 WHERE id = $1 
 AND revoked_at IS NULL
+RETURNING id, user_id, refresh_token_hash, user_agent, ip, expires_at, revoked_at, created_at
 `
 
 // Revoke a session by its ID.
-func (q *Queries) RevokeSession(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, revokeSession, id)
-	return err
+func (q *Queries) RevokeSession(ctx context.Context, id pgtype.UUID) (Session, error) {
+	row := q.db.QueryRow(ctx, revokeSession, id)
+	var i Session
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.RefreshTokenHash,
+		&i.UserAgent,
+		&i.Ip,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }

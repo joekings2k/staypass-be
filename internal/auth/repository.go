@@ -47,7 +47,7 @@ type AuthRepository interface {
 	CreateSession(ctx context.Context, params CreateSessionParams) (Session, error)
 	GetActiveSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
 	GetActiveSessionUserByTokenHash(ctx context.Context, tokenHash string, userID uuid.UUID) (Session, error)
-	RevokeSession(ctx context.Context, sessionID uuid.UUID) error
+	RevokeSession(ctx context.Context, sessionID uuid.UUID) (uuid.UUID, error)
 	RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error
 	CreateAccountClaimToken(ctx context.Context, params CreateAccountClaimTokenParams) (AccountClaimToken, error)
 	ConsumeAccountClaimToken(ctx context.Context, tokenHash string) (AccountClaimToken, error)
@@ -81,8 +81,15 @@ func (r *pgAuthRepository) GetActiveSessionByTokenHash(ctx context.Context, toke
 	return toDomainSession(dbSession), nil
 }
 
-func (r *pgAuthRepository) RevokeSession(ctx context.Context, sessionID uuid.UUID) error {
-	return r.queries.RevokeSession(ctx, pgtype.UUID{Bytes: sessionID, Valid: true})
+func (r *pgAuthRepository) RevokeSession(ctx context.Context, sessionID uuid.UUID) (uuid.UUID, error) {
+	revokedSessionID, err := r.queries.RevokeSession(ctx, pgtype.UUID{Bytes: sessionID, Valid: true})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.UUID{}, ErrSessionNotFound
+		}
+		return uuid.UUID{}, err
+	}
+	return uuid.UUID(revokedSessionID.ID.Bytes), nil
 }
 
 func (r *pgAuthRepository) RevokeAllSessionsForUser(ctx context.Context, userID uuid.UUID) error {

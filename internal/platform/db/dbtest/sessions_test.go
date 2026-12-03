@@ -161,13 +161,16 @@ func TestRevokeSession(t *testing.T) {
 	ctx := context.Background()
 	session := createRandomSession(t, q)
 
-	err := q.RevokeSession(ctx, session.ID)
+	revokedSession, err := q.RevokeSession(ctx, session.ID)
 	require.NoError(t, err)
+	require.NotEmpty(t, revokedSession.ID)
+	require.NotEmpty(t, revokedSession.UserID)
+	require.NotEmpty(t, revokedSession.RefreshTokenHash)
+	require.Equal(t, session.ID, revokedSession.ID)
+	require.Equal(t, session.RefreshTokenHash, revokedSession.RefreshTokenHash)
+	require.Equal(t, session.UserID, revokedSession.UserID)
+	require.NotEmpty(t, revokedSession.RevokedAt)
 
-	// GetSessionById excludes revoked sessions (WHERE revoked_at IS NULL),
-	// so once revoked it must return no rows. That absence proves the revoke.
-	_, err = q.GetSessionById(ctx, session.ID)
-	require.ErrorIs(t, err, pgx.ErrNoRows)
 }
 
 func TestRevokeAllSessionsForUser(t *testing.T) {

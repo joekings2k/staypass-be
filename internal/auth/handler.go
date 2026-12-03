@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -66,7 +67,7 @@ func (h Handler) Register(w http.ResponseWriter, r *http.Request) {
 func (h Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if err := web.DecodeAndValidate(w, r, &req); err != nil {
-		web.RespondWithError(w, r, err)
+		web.InvalidRequest(w, err)
 		return
 	}
 	userAgent := r.UserAgent()
@@ -198,7 +199,8 @@ type claimRequest struct {
 func (h Handler) Claim(w http.ResponseWriter, r *http.Request) {
 	var req claimRequest
 	if err := web.DecodeAndValidate(w, r, &req); err != nil {
-		web.RespondWithError(w, r, err)
+		slog.Error("Invalid request", "error", err)
+		web.InvalidRequest(w, err)
 		return
 	}
 	if err := h.service.Claim(r.Context(), ClaimParams{
