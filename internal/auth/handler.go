@@ -39,7 +39,7 @@ type registerRequest struct {
 
 type loginRequest struct {
 	Identifier string `json:"identifier" validate:"required"`
-	Password   string `json:"password" validate:"required,min=8,max=50"`
+	Password   string `json:"password" validate:"required"`
 }
 type LoginResponse struct {
 	AccessToken          string    `json:"access_token"`

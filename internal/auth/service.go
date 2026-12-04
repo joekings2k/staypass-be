@@ -117,7 +117,10 @@ func (s *AuthService) Login(ctx context.Context, params LoginParams) (LoginResul
 		user, err = s.userRepo.GetUserByPhone(ctx, params.Identifier)
 	}
 	if err != nil {
-		return LoginResult{}, ErrUnAuthorized
+		if errors.Is(err, userType.ErrUserNotFound) {
+			return LoginResult{}, ErrInvalidCredentials
+		}
+		return LoginResult{}, err
 	}
 
 	if user == nil || user.PasswordHash == nil {

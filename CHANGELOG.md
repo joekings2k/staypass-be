@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- make login failures indistinguishable (A5) (2026-12-04)
 - stop one refresh token from minting several sessions (2026-12-03)
 - Estate and user repositories map `pgx.ErrNoRows` to `ErrEstateNotFound` and `ErrUserNotFound`, so a missing row surfaces as a 404 rather than a 500. (2026-08-29)
 
